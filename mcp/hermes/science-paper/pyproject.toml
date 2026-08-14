@@ -1,0 +1,17 @@
+[project]
+name = "science-paper"
+version = "0.1.0"
+description = "MCP server exposing scientific literature search connectors."
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.0,<2.0",
+    "httpx",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.uv]
+package = false
