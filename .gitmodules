@@ -1,0 +1,3 @@
+[submodule "skills/hermes/ppt-master"]
+	path = skills/hermes/ppt-master
+	url = https://github.com/hugohe3/ppt-master.git
