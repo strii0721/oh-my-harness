@@ -8,16 +8,22 @@ build already points at production; nothing to configure (see auth.md).
 ```bash
 mkdir -p ~/vcc-data && cd ~/vcc-data
 vcc datasets list
-vcc datasets download controls -o ~/vcc-data/vcc_2026_controls.zip   # ~406 MiB, resumable, checksum-verified
+vcc datasets download controls -o ~/vcc-data/vcc_2026_controls.zip   # ~630 MiB, resumable, checksum-verified
+# Final phase: the D/E/F bundle is `controls-final` instead (`vcc whoami` shows the phase).
+# It saves as vcc_2026_controls_final.zip, so unzip that file instead of the one below:
+#   vcc datasets download controls-final -d ~/vcc-data
+#   unzip -o -j ~/vcc-data/vcc_2026_controls_final.zip "*gene_names.csv" "*pert_counts.csv" "*manifest.json" -d ~/vcc-data
 unzip -o -j ~/vcc-data/vcc_2026_controls.zip \
-  "*gene_names.csv" "*pert_counts.csv" -d ~/vcc-data
+  "*gene_names.csv" "*pert_counts.csv" "*manifest.json" -d ~/vcc-data
 ```
 
 ## 2. Get a prediction `.vcc`
 
 - **Real prediction:** `vcc prep your_pred.h5ad -g ~/vcc-data/gene_names.csv --perts ~/vcc-data/pert_counts.csv -o ~/vcc-data/pred.vcc`
-  (validates contexts A/B/C, targets, and per-perturbation cell counts against the official list)
-- **Throwaway test file** (random noise, for exercising the pipeline — it doesn't predict well; see Expectations):
+  (validates the phase's contexts, targets, and per-perturbation cell counts against the official list)
+- **Throwaway test file** (random noise, for exercising the pipeline — it doesn't predict well; see Expectations).
+  **Validation phase only:** in the final phase (`vcc whoami` shows `phase: final`), don't submit
+  it. It becomes the team's latest final entry and replaces their real one.
 
 ```bash
 vcc sample \
@@ -53,3 +59,17 @@ vcc status <entry-id> --wait      # streams until published (scored) or failed; 
   count and that no control cells are submitted; anything off is rejected server-side before it
   reaches `published`.
 - **One submission per team at a time** (HTTP 409 otherwise) — wait for the current one to finish.
+- **The final phase is blind.** When `vcc whoami` shows `phase: final`, a final submission reaches
+  `published` with `Partition: test` and **no scores** (every score field is null in `--json`).
+  That is the correct, expected outcome: don't report missing scores as a failure, and don't
+  suggest resubmitting to see one. Scores appear only after the winners are announced.
+- **In the final phase, use the final controls.** Download `controls-final` (D/E/F), not
+  `controls` (A/B/C). A file prepped with 0.3.0 or newer from the validation bundle is refused by
+  `vcc submit` before upload, and that refusal doesn't use a submission. A `.vcc` made with an
+  older `vcc` doesn't record its contexts, so it uploads and fails only at scoring: re-prep it with
+  0.3.0 first. The final phase needs `vcc` 0.3.0 or newer;
+  an older one is refused with an upgrade message (`uv tool upgrade vcc-cli`).
+- **Two final submissions per team per UTC day.** Only the last final entry your team makes will be
+  considered for prizes. When a newer final submission is scored, the older one is removed, so `vcc status <older-id>` then
+  reports it as not found. A submission that finishes scoring after a newer one shows
+  `superseded`. Both are expected, not failures.

@@ -76,6 +76,28 @@ common genuine causes are content problems the scorer catches that a `.vcc` cont
 (wrong per-perturbation cell counts, submitted control cells, log-normalized instead of raw
 counts); `vcc prep --perts pert_counts.csv` catches all of those locally before an upload.
 
+## Final phase: "prepared for contexts A, B, C, but the server is scoring D, E, F"
+
+The file was built from the validation bundle. Download `controls-final`, unzip its
+`gene_names.csv`, `pert_counts.csv` and `manifest.json` together, and prep the prediction again
+for D/E/F. Nothing was uploaded and no submission was used.
+
+## Final phase: "This version of vcc … can't submit in the final phase" (HTTP 426)
+
+The final phase needs `vcc` 0.3.0 or newer. Run `uv tool upgrade vcc-cli` (or
+`pipx upgrade vcc-cli`), then `vcc skill install` to refresh this skill, and submit again.
+
+## Final phase: an older submission is "not found" or `superseded`
+
+Expected. Once a newer final submission is scored, the older entry is removed (so `vcc status`
+can't find it). One that finishes scoring after a newer
+one is marked `superseded`. Nothing needs resubmitting.
+
+## Final phase: published, but no scores
+
+Expected. Final submissions are blind until the winners are announced. `published` means it was
+received and scored. Don't resubmit to see a score.
+
 ## HTTP 409 "already has a submission in progress"
 
 Your team already has a non-terminal submission. Wait for it (`vcc status <id> --wait`) or let

@@ -15,8 +15,8 @@ vcc submit pred.vcc --json   # on the subcommand — also fine
 | `vcc version` | Print version (`--json` for details). |
 | `vcc login` / `logout` / `whoami` | Authenticate (PAT), clear the credential, show who you are. See auth.md. |
 | `vcc datasets list` | Show which reference datasets you can download. |
-| `vcc datasets download <id>` | Download a dataset (resumable, checksum-verified). `controls` is the control-cells + gene-list + `pert_counts.csv` bundle (`pert_counts.csv` is a one-column list of the 300 perturbations). |
-| `vcc prep <input.h5ad> -g genes.csv --perts pert_counts.csv -o out.vcc` | Validate (genes, contexts A/B/C, targets, per-perturbation cell counts, no controls, raw counts) → slim → package a real prediction `.h5ad` into a submittable `.vcc`. |
+| `vcc datasets download <id>` | Download a dataset (resumable, checksum-verified). `controls` is the validation (A/B/C) control-cells + gene-list + `pert_counts.csv` + `manifest.json` bundle (`pert_counts.csv` is a one-column list of the 300 perturbations); `controls-final` is the same for the final phase (D/E/F), downloadable once that phase opens. |
+| `vcc prep <input.h5ad> -g genes.csv --perts pert_counts.csv -o out.vcc` | Validate (genes, the phase's contexts — A/B/C in validation, D/E/F in the final phase — targets, per-perturbation cell counts, no controls, raw counts) → slim → package a real prediction `.h5ad` into a submittable `.vcc`. |
 | `vcc sample -g genes.csv -p pert_counts.csv -o out.vcc` | Generate a random-but-valid **test** `.vcc` (scores poorly by design, but the scorer accepts it: every perturbation, 400 cells each). `-p` is required. `--no-full` makes a small file the scorer **rejects** — upload testing only. |
 | `vcc submit <file.vcc> -m "msg"` | Upload (resumable, checksum-verified) and start scoring. `--resume` continues an interrupted upload. |
 | `vcc status <entry-id>` | Show a submission's status/scores. `--wait` blocks until terminal and exits non-zero on failure. |
@@ -24,7 +24,7 @@ vcc submit pred.vcc --json   # on the subcommand — also fine
 ## Common flows
 
 ```bash
-# Download data (control cells + gene_names.csv + pert_counts.csv)
+# Download data (control cells + gene_names.csv + pert_counts.csv); final phase: controls-final
 vcc datasets download controls -o ~/vcc-data/vcc_2026_controls.zip
 
 # Prep a real prediction
@@ -42,7 +42,12 @@ vcc status <entry-id> --wait
 
 - **One in-flight submission per team.** A second submission while one is still
   uploading/scoring returns **HTTP 409** — wait for the first (`vcc status <id> --wait`) or let
-  the server's staleness window clear a crashed one.
+  the server's staleness window clear a crashed one. When an earlier submission has no
+  scoring job and has stopped blocking, `vcc submit` goes ahead and names it: finish an
+  interrupted upload with `vcc submit --resume <id>`, or abandon it with `vcc cancel <id>`.
+- **The phase comes from the server.** `vcc whoami` shows the phase (validation or final), the
+  contexts being scored and, in the final phase, the deadline. `vcc submit` stops before
+  uploading when the server isn't taking submissions and says why.
 - **Resumable, verified transfers.** Interrupted `submit` uploads and `datasets download`s
   resume where they left off; the final object's checksum is verified, so a corrupted transfer
   is never marked ready.
@@ -61,9 +66,9 @@ description and default). This summary is for quick reference; when in doubt, ru
 
 **`logout`** — `--profile <name>` · `--json`
 
-**`prep <input.h5ad>`** — `-i/--input` (alt to positional) · `-g/--genes` (required) · `--perts <pert_counts.csv>` (official list; **required by default** — targets are checked against it; `--no-verify-targets` to skip) · `-o/--output` · `-p/--pert-col` · `-c/--celltype-col` · `-n/--ntc-name` · `-P/--output-pert-col` · `-C/--output-celltype-col` · `--context-col` · `--contexts A,B,C` (`""` disables) · `--verify-targets/--no-verify-targets` · `--check-cell-counts/--no-check-cell-counts` · `--cells-per-pert <n>` (default 400 — the panel's per-perturbation count; an `n_cells` column in `--perts` wins over it, `-1` drops the expectation) · `--require-counts/--no-require-counts` (raw counts; `--no-` restores log-normalization) · `--reject-controls/--allow-controls` · `-e/--encoding {32|64}` (default 32) · `--allow-discrete` (legacy, with `--no-require-counts`) · `--expected-gene-dim <n>` (default 18533; `-1` disables) · `--max-cell-dim <n>` (default 400000; `-1` disables) · `--max-counts-per-cell <n>` (default 1000000 — no cell may total more counts across genes; `-1` disables) · `--dry-run` · `-f/--force` · `--json`
+**`prep <input.h5ad>`** — `-i/--input` (alt to positional) · `-g/--genes` (required) · `--perts <pert_counts.csv>` (official list; **required by default** — targets are checked against it; `--no-verify-targets` to skip) · `-o/--output` · `-p/--pert-col` · `-c/--celltype-col` · `-n/--ntc-name` · `-P/--output-pert-col` · `-C/--output-celltype-col` · `--context-col` · `--contexts` (default: from the controls zip's `manifest.json` beside `--perts`; `A,B,C` or `D,E,F`; `""` disables) · `--verify-targets/--no-verify-targets` · `--check-cell-counts/--no-check-cell-counts` · `--cells-per-pert <n>` (default 400 — the panel's per-perturbation count; an `n_cells` column in `--perts` wins over it, `-1` drops the expectation) · `--require-counts/--no-require-counts` (raw counts; `--no-` restores log-normalization) · `--reject-controls/--allow-controls` · `-e/--encoding {32|64}` (default 32) · `--allow-discrete` (legacy, with `--no-require-counts`) · `--expected-gene-dim <n>` (default 18533; `-1` disables) · `--max-cell-dim <n>` (default 400000; `-1` disables) · `--max-counts-per-cell <n>` (default 1000000 — no cell may total more counts across genes; `-1` disables) · `--dry-run` · `-f/--force` · `--json`
 
-**`sample`** — `-g/--genes` (required) · `-p/--perts <csv>` (**required**) · `-o/--output` · `--full`/`--no-full` (default `--full`: the official 400 cells per perturbation; `--no-full` is rejected by the scorer) · `--cells-per-pert <n>` (default 400 with `--full`, 5 with `--no-full`; an `n_cells` column in `-p` wins) · `--ntc-cells <n>` · `--genes-per-cell <n>` · `--context-col` · `--contexts A,B,C` (`""` disables) · `--max-cell-dim <n>` (default 400000; `-1` disables) · `--seed <n>` · `--h5ad` (raw .h5ad instead of .vcc) · `-f/--force` · `--json`
+**`sample`** — `-g/--genes` (required) · `-p/--perts <csv>` (**required**) · `-o/--output` · `--full`/`--no-full` (default `--full`: the official 400 cells per perturbation; `--no-full` is rejected by the scorer) · `--cells-per-pert <n>` (default 400 with `--full`, 5 with `--no-full`; an `n_cells` column in `-p` wins) · `--ntc-cells <n>` · `--genes-per-cell <n>` · `--context-col` · `--contexts` (default: from the controls zip's `manifest.json`; `""` disables) · `--max-cell-dim <n>` (default 400000; `-1` disables) · `--seed <n>` · `--h5ad` (raw .h5ad instead of .vcc) · `-f/--force` · `--json`
 
 **`submit <file>`** — `-m/--model-name` (required) · `-d/--description` (≤2000 chars) · `-g/--genes` (if FILE is a raw .h5ad) · `--perts <pert_counts.csv>` (if FILE is a raw .h5ad; required by default when prepping) · `--verify-targets/--no-verify-targets` · `--check-cell-counts/--no-check-cell-counts` · `--wait` · `--poll-interval <s>` (default 5) · `--wait-timeout <s>` · `--resume [entry-id]` · `--skip-limit-check` · `-f/--force` · `--endpoint` · `--profile` · `--json`
 
